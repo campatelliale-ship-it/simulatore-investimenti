@@ -1,0 +1,402 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Simulatore Monte Carlo per investimenti</title>
+<meta name="claude:search" content="Simulatore Monte Carlo per investimenti: inserisci capitale, contributi mensili, rendimento, volatilità, inflazione e obiettivo per vedere migliaia di scenari possibili, un grafico a fan chart dei percentili, la distribuzione del valore finale e la probabilità di raggiungere l'obiettivo. Interfaccia moderna con tema chiaro e scuro.">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+<style>
+:root{--bg:#f1f5f9;--card:#ffffff;--text:#0f172a;--muted:#64748b;--border:#e2e8f0;--accent:#6366f1;--ok:#10b981;--bad:#f43f5e;}
+@media (prefers-color-scheme: dark){
+  :root:not([data-theme="light"]){--bg:#0b1220;--card:#111a2e;--text:#e2e8f0;--muted:#94a3b8;--border:#1e2a44;}
+}
+:root[data-theme="dark"]{--bg:#0b1220;--card:#111a2e;--text:#e2e8f0;--muted:#94a3b8;--border:#1e2a44;}
+*{box-sizing:border-box}
+html,body{min-height:100%}
+body{margin:0;font-family:system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif;background:var(--bg);color:var(--text);padding-bottom:env(safe-area-inset-bottom,0px)}
+header{background:linear-gradient(135deg,#4f46e5,#06b6d4);color:#fff;padding:28px 32px;padding-top:calc(28px + env(safe-area-inset-top,0px))}
+header .top{display:flex;justify-content:space-between;align-items:center;gap:16px;flex-wrap:wrap;max-width:1400px;margin:0 auto}
+header h1{margin:0;font-size:24px;font-weight:700}
+header p{margin:6px 0 0;opacity:.88;font-size:14px}
+.tema{background:rgba(255,255,255,.18);color:#fff;border:1px solid rgba(255,255,255,.4);border-radius:10px;padding:8px 14px;cursor:pointer;font-size:13px}
+.tema:hover{background:rgba(255,255,255,.28)}
+.layout{display:grid;grid-template-columns:340px 1fr;gap:20px;padding:20px 32px;max-width:1400px;margin:0 auto}
+.card{background:var(--card);border:1px solid var(--border);border-radius:16px;padding:18px;box-shadow:0 1px 2px rgba(0,0,0,.04)}
+#pannello h2{font-size:15px;margin:14px 0 10px;color:var(--text)}
+#pannello h2:first-child{margin-top:0}
+.campo{margin-bottom:14px}
+.campo-top{display:flex;justify-content:space-between;font-size:13px;color:var(--muted);margin-bottom:4px}
+.campo-top output{color:var(--text);font-weight:600}
+input[type=range]{width:100%;accent-color:var(--accent)}
+select{width:100%;padding:9px 10px;border-radius:10px;border:1px solid var(--border);background:var(--card);color:var(--text);font-size:14px}
+.nascosto{display:none}
+.kpi-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:14px}
+.kpi h3{margin:0;font-size:12px;color:var(--muted);text-transform:uppercase;letter-spacing:.04em;font-weight:600}
+.kpi .val{font-size:20px;font-weight:700;margin:8px 0 4px;line-height:1.25}
+.kpi .sub{font-size:12px;color:var(--muted);line-height:1.4}
+.kpi-flex{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.gauge{width:72px;height:72px;border-radius:50%;display:grid;place-items:center;flex-shrink:0}
+.gauge span{width:54px;height:54px;border-radius:50%;background:var(--card);display:grid;place-items:center;font-size:12px;font-weight:700}
+.sintesi{font-size:15px;line-height:1.55;margin:0;border-left:4px solid var(--accent);padding-left:14px}
+.grafici{display:grid;grid-template-columns:1.4fr 1fr;gap:20px;margin-top:20px}
+.grafici h2{font-size:15px;margin:0 0 12px}
+.box{position:relative;height:360px}
+footer{font-size:12px;color:var(--muted);text-align:center;padding:0 32px 28px;max-width:1400px;margin:0 auto;line-height:1.5}
+@media (max-width:1100px){.kpi-grid{grid-template-columns:1fr 1fr}.grafici{grid-template-columns:1fr}}
+@media (max-width:900px){.layout{grid-template-columns:1fr;padding:16px}.kpi-grid{grid-template-columns:1fr 1fr}header{padding:22px 16px}}
+</style>
+</head>
+<body>
+
+<header>
+  <div class="top">
+    <div>
+      <h1>Simulatore Monte Carlo per investimenti</h1>
+      <p>Migliaia di scenari possibili per il tuo capitale, in un unico quadro chiaro.</p>
+    </div>
+    <button class="tema" id="tema" type="button">Cambia tema</button>
+  </div>
+</header>
+
+<div class="layout">
+  <aside class="card" id="pannello"></aside>
+
+  <section>
+    <div class="kpi-grid">
+      <div class="card kpi">
+        <h3>Totale versato</h3>
+        <div class="val" id="k-versato">–</div>
+        <div class="sub" id="k-versato-sub"></div>
+      </div>
+      <div class="card kpi">
+        <h3>Valore mediano</h3>
+        <div class="val" id="k-mediana">–</div>
+        <div class="sub" id="k-mediana-sub"></div>
+      </div>
+      <div class="card kpi">
+        <h3>Intervallo 5°–95°</h3>
+        <div class="val" id="k-intervallo">–</div>
+        <div class="sub">Dallo scenario prudente al più ottimistico, in € di oggi</div>
+      </div>
+      <div class="card kpi">
+        <div class="kpi-flex">
+          <div>
+            <h3>Probabilità obiettivo</h3>
+            <div class="sub" id="k-prob-sub" style="margin-top:10px"></div>
+          </div>
+          <div class="gauge" id="gauge"><span id="gauge-val"></span></div>
+        </div>
+      </div>
+    </div>
+
+    <div class="card" style="margin-top:20px">
+      <p class="sintesi" id="sintesi"></p>
+    </div>
+
+    <div class="grafici">
+      <div class="card">
+        <h2>Evoluzione nel tempo (€ di oggi)</h2>
+        <div class="box"><canvas id="fan"></canvas></div>
+      </div>
+      <div class="card">
+        <h2>Distribuzione del valore finale</h2>
+        <div class="box"><canvas id="ist"></canvas></div>
+      </div>
+    </div>
+  </section>
+</div>
+
+<footer>
+  Il modello è una semplificazione: rendimento e volatilità costanti, senza tasse né costi di gestione.
+  I risultati mostrano scenari plausibili secondo le ipotesi inserite e non sono previsioni né consulenza finanziaria.
+</footer>
+
+<script>
+// ----------------------------------------------------------------------
+// Configurazione dei cursori
+// ----------------------------------------------------------------------
+const INDACO = "#6366f1", VERDE = "#10b981", ROSSO = "#f43f5e";
+
+const CAMPI = [
+  {id:"capitale",   label:"Capitale iniziale",        min:0,       max:200000, step:500, val:10000,  fmt:v=>fmtEur.format(v), gruppo:"Capitale e contributi"},
+  {id:"contributo", label:"Contributo mensile",       min:0,       max:5000,   step:50,  val:200,    fmt:v=>fmtEur.format(v), gruppo:null},
+  {id:"anni",       label:"Orizzonte",                min:1,       max:50,     step:1,   val:20,     fmt:v=>v+(v===1?" anno":" anni"), gruppo:null},
+  {id:"rendimento", label:"Rendimento medio annuo",   min:-5,      max:20,     step:0.1, val:7,      fmt:v=>fmtDec(v,1)+" %", gruppo:"Ipotesi di mercato"},
+  {id:"volatilita", label:"Volatilità annua",         min:0,       max:50,     step:0.5, val:15,     fmt:v=>fmtDec(v,1)+" %", gruppo:null},
+  {id:"inflazione", label:"Inflazione annua",         min:-1,      max:10,     step:0.1, val:2,      fmt:v=>fmtDec(v,1)+" %", gruppo:null},
+  {id:"obiettivo",  label:"Obiettivo (€ di oggi)",    min:0,       max:2000000,step:5000,val:300000, fmt:v=>fmtEur.format(v), gruppo:"Modello e obiettivo"},
+  {id:"gradi",      label:"Gradi di libertà (t)",     min:3,       max:30,     step:1,   val:5,      fmt:v=>String(v), gruppo:null, soloT:true},
+];
+
+const fmtEur = new Intl.NumberFormat("it-IT",{style:"currency",currency:"EUR",maximumFractionDigits:0});
+const fmtNum = new Intl.NumberFormat("it-IT",{maximumFractionDigits:0});
+const fmtDec = (v,d) => v.toLocaleString("it-IT",{minimumFractionDigits:d,maximumFractionDigits:d});
+const fmtPct = p => fmtDec(p*100,1)+" %";
+
+// ----------------------------------------------------------------------
+// Costruzione del pannello
+// ----------------------------------------------------------------------
+function campoHtml(c){
+  const intestazione = c.gruppo ? `<h2>${c.gruppo}</h2>` : "";
+  const classe = c.soloT ? ' class="campo nascosto"' : ' class="campo"';
+  return `${intestazione}<div id="wrap-${c.id}"${classe}>
+    <div class="campo-top"><span>${c.label}</span><output id="out-${c.id}"></output></div>
+    <input type="range" id="${c.id}" min="${c.min}" max="${c.max}" step="${c.step}" value="${c.val}">
+  </div>`;
+}
+
+document.getElementById("pannello").innerHTML =
+  CAMPI.map(campoHtml).join("") +
+  `<div class="campo"><div class="campo-top"><span>Distribuzione</span></div>
+     <select id="modello"><option value="normale">Normale</option><option value="t">t di Student (code più pesanti)</option></select>
+   </div>
+   <div class="campo"><div class="campo-top"><span>Numero di simulazioni</span></div>
+     <select id="sims"><option value="2000">2.000 (veloce)</option><option value="5000" selected>5.000</option><option value="10000">10.000 (più preciso)</option></select>
+   </div>`;
+
+// ----------------------------------------------------------------------
+// Lettura parametri e simulazione
+// ----------------------------------------------------------------------
+function leggi(){
+  const v = id => parseFloat(document.getElementById(id).value);
+  return {
+    capitale: v("capitale"), contributo: v("contributo"), anni: v("anni"),
+    rend: v("rendimento")/100, vol: v("volatilita")/100, inf: v("inflazione")/100,
+    obiettivo: v("obiettivo"), gradi: v("gradi"),
+    modello: document.getElementById("modello").value,
+    sims: parseInt(document.getElementById("sims").value,10)
+  };
+}
+
+function randn(){
+  let u = 0;
+  while (u === 0) u = Math.random();
+  return Math.sqrt(-2*Math.log(u)) * Math.cos(2*Math.PI*Math.random());
+}
+
+// Shock standardizzato (media 0, varianza 1)
+function shock(modello, nu){
+  if (modello === "normale") return randn();
+  let chi = 0;
+  for (let i=0;i<nu;i++){ const z = randn(); chi += z*z; }
+  return randn() / Math.sqrt(chi/nu) * Math.sqrt((nu-2)/nu);
+}
+
+function simula(p){
+  const N = p.sims, M = p.anni*12, nu = Math.max(3, Math.round(p.gradi)), W = M+1;
+  const muM = (p.rend - 0.5*p.vol*p.vol)/12, sigM = p.vol/Math.sqrt(12);
+
+  // valori nominali di ogni scenario, mese per mese
+  const val = new Float64Array(N*W);
+  for (let i=0;i<N;i++){
+    const base = i*W;
+    let v = p.capitale;
+    val[base] = v;
+    for (let t=1;t<=M;t++){
+      v = v*Math.exp(muM + sigM*shock(p.modello,nu)) + p.contributo;
+      val[base+t] = v;
+    }
+  }
+
+  // percentili in euro di oggi
+  const fattore = t => Math.pow(1+p.inf, t/12);
+  const perc = {5:[],25:[],50:[],75:[],95:[]};
+  const col = new Float64Array(N);
+  for (let t=0;t<=M;t++){
+    const f = fattore(t);
+    for (let i=0;i<N;i++) col[i] = val[i*W+t]/f;
+    col.sort();
+    for (const q of [5,25,50,75,95]) perc[q].push(col[Math.min(N-1, Math.floor(q/100*(N-1)))]);
+  }
+
+  const f = fattore(M);
+  const finali = new Float64Array(N);
+  const nominali = new Float64Array(N);
+  let successi = 0;
+  for (let i=0;i<N;i++){
+    nominali[i] = val[i*W+M];
+    finali[i] = val[i*W+M]/f;
+    if (finali[i] >= p.obiettivo) successi++;
+  }
+  nominali.sort();
+
+  return {
+    anni: M, perc, finali,
+    mediana: perc[50][M],
+    mediananom: nominali[Math.floor((N-1)*0.5)],
+    p5: perc[5][M], p95: perc[95][M],
+    versato: p.capitale + p.contributo*M,
+    prob: successi/N
+  };
+}
+
+// ----------------------------------------------------------------------
+// Grafici
+// ----------------------------------------------------------------------
+let chartFan, chartIst;
+
+Chart.defaults.font.family = "system-ui,'Segoe UI',Arial,sans-serif";
+Chart.defaults.color = "#64748b";
+
+function datasetFan(){
+  return [
+    {label:"", data:[], borderWidth:0, pointRadius:0, fill:false},
+    {label:"Intervallo 5°–95°", data:[], borderWidth:0, pointRadius:0, fill:"-1", backgroundColor:"rgba(99,102,241,0.12)"},
+    {label:"", data:[], borderWidth:0, pointRadius:0, fill:false},
+    {label:"Intervallo 25°–75°", data:[], borderWidth:0, pointRadius:0, fill:"-1", backgroundColor:"rgba(99,102,241,0.30)"},
+    {label:"Mediana", data:[], borderColor:INDACO, borderWidth:3, pointRadius:0, tension:0.3, fill:false},
+    {label:"Obiettivo", data:[], borderColor:ROSSO, borderDash:[6,6], borderWidth:2, pointRadius:0, fill:false}
+  ];
+}
+
+function creaGrafici(){
+  chartFan = new Chart(document.getElementById("fan"), {
+    type:"line",
+    data:{labels:[], datasets:datasetFan()},
+    options:{
+      responsive:true, maintainAspectRatio:false, animation:{duration:400},
+      interaction:{mode:"index", intersect:false},
+      plugins:{
+        legend:{position:"top", align:"start", labels:{usePointStyle:true, boxWidth:8, filter:it => it.text !== ""}},
+        tooltip:{
+          filter: it => it.dataset.label !== "",
+          callbacks:{
+            title: items => `Anno ${fmtDec(items[0].dataIndex/12,1)}`,
+            label: c => `${c.dataset.label}: ${fmtEur.format(c.parsed.y)}`
+          }
+        }
+      },
+      scales:{
+        x:{grid:{display:false}, ticks:{autoSkip:false, maxRotation:0}},
+        y:{ticks:{callback:v=>fmtNum.format(v)}, grid:{color:"rgba(148,163,184,0.18)"}}
+      }
+    }
+  });
+
+  chartIst = new Chart(document.getElementById("ist"), {
+    type:"bar",
+    data:{labels:[], datasets:[{label:"Scenari", data:[], backgroundColor:[], borderRadius:4}]},
+    options:{
+      responsive:true, maintainAspectRatio:false, animation:{duration:400},
+      plugins:{
+        legend:{display:false},
+        tooltip:{callbacks:{label:c => `${fmtNum.format(c.parsed.y)} scenari`}}
+      },
+      scales:{
+        x:{grid:{display:false}, ticks:{autoSkip:true, maxTicksLimit:8}},
+        y:{ticks:{callback:v=>fmtNum.format(v)}, grid:{color:"rgba(148,163,184,0.18)"}}
+      }
+    }
+  });
+}
+
+function compatto(x){
+  return x >= 1e6 ? fmtDec(x/1e6,1)+" M€" : Math.round(x/1000)+" k€";
+}
+
+function aggiornaFan(p, r){
+  const d = chartFan.data;
+  d.labels = Array.from({length:r.anni+1}, (_,m) => m%12===0 ? String(m/12) : "");
+  d.datasets[0].data = r.perc[5];
+  d.datasets[1].data = r.perc[95];
+  d.datasets[2].data = r.perc[25];
+  d.datasets[3].data = r.perc[75];
+  d.datasets[4].data = r.perc[50];
+  d.datasets[5].data = Array(r.anni+1).fill(p.obiettivo);
+  chartFan.update();
+}
+
+function aggiornaIstogramma(p, r){
+  const f = r.finali;
+  let min = Infinity, max = -Infinity;
+  for (const x of f){ if (x<min) min=x; if (x>max) max=x; }
+  const B = 30, w = (max-min)/B || 1;
+  const conteggi = new Array(B).fill(0);
+  for (const x of f) conteggi[Math.min(B-1, Math.floor((x-min)/w))]++;
+
+  const etichette = [], colori = [];
+  for (let b=0;b<B;b++){
+    const centro = min + (b+0.5)*w;
+    etichette.push(compatto(centro));
+    colori.push(centro >= p.obiettivo ? VERDE : INDACO);
+  }
+  const d = chartIst.data;
+  d.labels = etichette;
+  d.datasets[0].data = conteggi;
+  d.datasets[0].backgroundColor = colori;
+  chartIst.update();
+}
+
+// ----------------------------------------------------------------------
+// Schede e testo di sintesi
+// ----------------------------------------------------------------------
+function aggiornaKpi(p, r){
+  document.getElementById("k-versato").textContent = fmtEur.format(r.versato);
+  document.getElementById("k-versato-sub").textContent =
+    `Capitale iniziale + ${fmtEur.format(r.versato - p.capitale)} di contributi`;
+
+  document.getElementById("k-mediana").textContent = fmtEur.format(r.mediana);
+  document.getElementById("k-mediana-sub").textContent =
+    `Valore nominale mediano: ${fmtEur.format(r.mediananom)}`;
+
+  document.getElementById("k-intervallo").textContent =
+    `${fmtEur.format(r.p5)} – ${fmtEur.format(r.p95)}`;
+
+  const colore = r.prob >= 0.5 ? VERDE : ROSSO;
+  document.getElementById("gauge").style.background =
+    `conic-gradient(${colore} ${r.prob*100}%, var(--border) 0)`;
+  document.getElementById("gauge-val").textContent = fmtDec(r.prob*100,1)+"%";
+  document.getElementById("k-prob-sub").textContent =
+    `Raggiungere ${fmtEur.format(p.obiettivo)} in termini reali`;
+}
+
+function aggiornaSintesi(p, r){
+  document.getElementById("sintesi").textContent =
+    `In ${fmtPct(r.prob)} degli scenari simulati, dopo ${p.anni} ${p.anni===1?"anno":"anni"} il portafoglio raggiunge o supera ` +
+    `${fmtEur.format(p.obiettivo)} in termini reali. Lo scenario centrale (mediana) porta a ${fmtEur.format(r.mediana)}.`;
+}
+
+function aggiornaEtichette(){
+  CAMPI.forEach(c => {
+    document.getElementById("out-"+c.id).textContent = c.fmt(parseFloat(document.getElementById(c.id).value));
+  });
+  const t = document.getElementById("modello").value === "t";
+  document.getElementById("wrap-gradi").classList.toggle("nascosto", !t);
+}
+
+// ----------------------------------------------------------------------
+// Ciclo di aggiornamento
+// ----------------------------------------------------------------------
+function render(){
+  aggiornaEtichette();
+  const p = leggi();
+  const r = simula(p);
+  aggiornaKpi(p, r);
+  aggiornaSintesi(p, r);
+  aggiornaFan(p, r);
+  aggiornaIstogramma(p, r);
+}
+
+let inAttesa = false;
+function programmaRender(){
+  if (inAttesa) return;
+  inAttesa = true;
+  requestAnimationFrame(() => { inAttesa = false; render(); });
+}
+
+document.getElementById("pannello").addEventListener("input", programmaRender);
+document.getElementById("pannello").addEventListener("change", programmaRender);
+
+document.getElementById("tema").addEventListener("click", () => {
+  const html = document.documentElement;
+  const scuro = html.dataset.theme === "dark" ||
+    (!html.dataset.theme && window.matchMedia("(prefers-color-scheme: dark)").matches);
+  html.dataset.theme = scuro ? "light" : "dark";
+});
+
+creaGrafici();
+render();
+</script>
+</body>
+</html>
